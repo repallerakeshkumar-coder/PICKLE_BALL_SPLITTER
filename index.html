@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pickleball Splitter</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#18231f;background:#f4f7f5}
+*{box-sizing:border-box}body{margin:0;padding:18px;max-width:760px;margin:auto}
+header{background:#123c2d;color:white;padding:22px;border-radius:20px;margin-bottom:16px}
+h1{margin:0 0 5px;font-size:26px}header p{margin:0;color:#d6e9df}
+.card{background:white;border:1px solid #e1e9e4;border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 3px 12px #173b2910}
+label{display:block;font-weight:650;margin:10px 0 5px}input,textarea{width:100%;padding:12px;border:1px solid #cbd8d0;border-radius:10px;font:inherit}
+button{border:0;border-radius:10px;padding:12px 15px;font:inherit;font-weight:700;background:#176b4b;color:white;cursor:pointer}
+button.secondary{background:#e9f1ec;color:#174b35}button:disabled{opacity:.5;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{background:#eff6f1;padding:14px;border-radius:12px}.metric small{color:#607268}.metric strong{display:block;font-size:23px;margin-top:4px}
+.muted{color:#65746b;font-size:13px}.row{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.player{border:1px solid #e2eae5;padding:12px;border-radius:12px;margin:9px 0}.pill{font-size:12px;padding:4px 9px;border-radius:30px;background:#fff0d5;color:#805300}.pill.paid{background:#dff5e8;color:#176b4b}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}.actions button{font-size:13px;padding:9px 11px}
+hr{border:0;border-top:1px solid #e6ede8;margin:15px 0}
+.notice{background:#fff8e8;border:1px solid #f2dfad;padding:12px;border-radius:10px;font-size:13px}
+.hidden{display:none}
+@media(max-width:480px){body{padding:12px}.grid{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>🏓 Pickleball Splitter</h1><p>Book • Split • Pay — shared with your group</p></header>
+
+<section class="card" id="setup">
+ <h2>Create or join a group</h2>
+ <label>Your display name</label><input id="myName" placeholder="e.g. Rakesh">
+ <div class="actions"><button id="createBtn">Create a new booking group</button></div>
+ <hr>
+ <label>Have a group code?</label><input id="joinCode" placeholder="Enter group code">
+ <div class="actions"><button class="secondary" id="joinBtn">Join group</button></div>
+ <p class="muted">Players join with a shared link or code. No account/password is required.</p>
+</section>
+
+<main id="app" class="hidden">
+ <section class="card">
+  <div class="row"><h2 style="margin:0">Booking</h2><span class="pill" id="groupPill">Group</span></div>
+  <p class="muted">Share this link with your players:</p>
+  <input id="shareLink" readonly>
+  <div class="actions"><button class="secondary" id="copyLink">Copy invite link</button></div>
+  <label>Booking hours (₹400/hour)</label><input id="hours" type="number" min="0" step=".5" value="1">
+  <label>Water bottles (₹20 each)</label><input id="bottles" type="number" min="0" step="1" value="0">
+  <div class="grid" style="margin-top:14px">
+   <div class="metric"><small>Court cost</small><strong id="courtCost">₹400</strong></div>
+   <div class="metric"><small>Water cost</small><strong id="waterCost">₹0</strong></div>
+   <div class="metric"><small>Total expense</small><strong id="totalCost">₹400</strong></div>
+   <div class="metric"><small>Per player</small><strong id="perPlayer">₹400</strong></div>
+  </div>
+  <p class="muted" id="playerCount">0 players</p>
+  <div class="actions"><button id="saveBooking">Save booking details</button></div>
+ </section>
+ <section class="card">
+  <h2>Players & payments</h2>
+  <label>Add a player</label><div class="row"><input id="newPlayer" placeholder="Player name"><button id="addPlayer">Add</button></div>
+  <div id="players"></div>
+  <hr><div class="row"><strong>Payment progress</strong><strong id="progress">0 / 0 paid</strong></div>
+  <p class="muted">Each player pays their share using their own UPI app. The organizer confirms payment status.</p>
+ </section>
+ <section class="card">
+  <h2>Receive payments</h2>
+  <label>Organizer UPI ID</label><input id="upiId" placeholder="yourname@okaxis">
+  <label>Payee name</label><input id="payee" placeholder="Organizer name">
+  <div class="actions"><button id="saveUpi" class="secondary">Save UPI details</button></div>
+ </section>
+ <p class="notice">Payment links open the player's UPI app. This starter version does not independently verify bank payments. Confirm the credit in your UPI/bank app before marking someone as paid.</p>
+ <p class="muted">Group code: <strong id="codeDisplay"></strong> · Data syncs through Supabase Realtime when configured.</p>
+</main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// Add your Supabase project values here after completing README setup.
+const SUPABASE_URL ='https://kxinonjhhpmbmzqktsdh.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_Zyl1xamfhri8bPZQ_wJV6A_mClFUetb';
+const configured = SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR_') && !SUPABASE_ANON_KEY.includes('YOUR_');
+const db = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+let groupId=null, groupCode=null, myName='', state=null, channel=null;
+const $ = id => document.getElementById(id);
+const money = n => '₹'+Number(n||0).toFixed(2);
+const code = () => Math.random().toString(36).slice(2,8).toUpperCase();
+function calc(){const h=Math.max(0,Number($('hours').value)||0),b=Math.max(0,Math.floor(Number($('bottles').value)||0));const court=h*400,water=b*20,total=court+water,n=state?.players?.length||0; $('courtCost').textContent=money(court);$('waterCost').textContent=money(water);$('totalCost').textContent=money(total);$('perPlayer').textContent=money(n?total/n:0);$('playerCount').textContent=n+' players';return {hours:h,bottles:b,court,water,total,share:n?total/n:0};}
+function render(){if(!state)return; $('hours').value=state.hours??1;$('bottles').value=state.bottles??0;$('upiId').value=state.upi_id||'';$('payee').value=state.payee||'';$('players').innerHTML='';let paid=0;state.players.forEach((p,i)=>{if(p.paid)paid++;const div=document.createElement('div');div.className='player';const top=document.createElement('div');top.className='row';const name=document.createElement('strong');name.textContent=p.name;const badge=document.createElement('span');badge.className='pill'+(p.paid?' paid':'');badge.textContent=p.paid?'Paid':'Pending';top.append(name,badge);const actions=document.createElement('div');actions.className='actions';const pay=document.createElement('button');pay.textContent='Pay via UPI';pay.disabled=!state.upi_id;pay.onclick=()=>{const share=calc().share;const url='upi://pay?pa='+encodeURIComponent(state.upi_id)+'&pn='+encodeURIComponent(state.payee||'Pickleball Organizer')+'&am='+share.toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Pickleball '+groupCode+' - '+p.name);location.href=url;};const toggle=document.createElement('button');toggle.className='secondary';toggle.textContent=p.paid?'Mark pending':'Confirm paid';toggle.onclick=()=>updatePlayer(i,{paid:!p.paid});actions.append(pay,toggle);if(myName===state.owner_name){const remove=document.createElement('button');remove.className='secondary';remove.textContent='Remove';remove.onclick=()=>removePlayer(i);actions.append(remove);}div.append(top,actions);$('players').append(div);});$('progress').textContent=paid+' / '+state.players.length+' paid';$('codeDisplay').textContent=groupCode;$('groupPill').textContent=groupCode;calc();}
+async function persist(){if(!db||!groupId)return;const {error}=await db.from('pickleball_groups').update({hours:state.hours,bottles:state.bottles,upi_id:state.upi_id,payee:state.payee,players:state.players}).eq('id',groupId);if(error)alert('Could not sync: '+error.message);}
+async function refresh(){if(!db)return;const {data,error}=await db.from('pickleball_groups').select('*').eq('id',groupId).single();if(!error&&data){state=data;render();}}
+async function openGroup(id,codeValue,name){if(!db){alert('Connect Supabase first. Follow the README included with this app.');return;}groupId=id;groupCode=codeValue;myName=name;const {data,error}=await db.from('pickleball_groups').select('*').eq('id',id).single();if(error){alert('Group not found: '+error.message);return;}state=data;if(!state.players.some(p=>p.name.toLowerCase()===name.toLowerCase())){state.players.push({name,paid:false});await persist();} $('setup').classList.add('hidden');$('app').classList.remove('hidden');$('shareLink').value=location.origin+location.pathname+'?code='+groupCode;render();if(channel)await db.removeChannel(channel);channel=db.channel('pickleball-'+groupCode).on('postgres_changes',{event:'UPDATE',schema:'public',table:'pickleball_groups',filter:'id=eq.'+groupId},payload=>{state=payload.new;render();}).subscribe();}
+$('createBtn').onclick=async()=>{const name=$('myName').value.trim();if(!name)return alert('Enter your name.');if(!db)return alert('Connect Supabase first. Follow the README included with this app.');const c=code();const {data,error}=await db.from('pickleball_groups').insert({code:c,owner_name:name,hours:1,bottles:0,players:[{name,paid:false}]}).select().single();if(error)return alert(error.message);history.replaceState({},'', '?code='+c);openGroup(data.id,c,name);};
+$('joinBtn').onclick=async()=>{const name=$('myName').value.trim(),c=$('joinCode').value.trim().toUpperCase();if(!name||!c)return alert('Enter your name and group code.');if(!db)return alert('Connect Supabase first. Follow the README included with this app.');const {data,error}=await db.from('pickleball_groups').select('id,code').eq('code',c).single();if(error)return alert('Group code not found.');openGroup(data.id,c,name);};
+$('addPlayer').onclick=async()=>{const name=$('newPlayer').value.trim();if(!name)return;state.players.push({name,paid:false});$('newPlayer').value='';render();await persist();};
+async function updatePlayer(i,patch){state.players[i]={...state.players[i],...patch};render();await persist();}
+async function removePlayer(i){state.players.splice(i,1);render();await persist();}
+$('saveBooking').onclick=async()=>{const c=calc();state.hours=c.hours;state.bottles=c.bottles;await persist();alert('Booking details saved.');};
+$('saveUpi').onclick=async()=>{state.upi_id=$('upiId').value.trim();state.payee=$('payee').value.trim();await persist();alert('UPI details saved.');};
+$('hours').onchange=()=>{calc();};$('bottles').onchange=()=>{calc();};
+$('copyLink').onclick=async()=>{await navigator.clipboard.writeText($('shareLink').value);alert('Invite link copied.');};
+const query=new URLSearchParams(location.search);if(query.get('code'))$('joinCode').value=query.get('code').toUpperCase();
+</script>
+  
+</body></html>
